@@ -34,17 +34,17 @@ sneak peek:
 ### Multi-Tenant Architecture
 - Each admin creates and owns a `Library` instance with a unique auto-generated code
 - All data (books, students, issuances) is fully scoped to the owning library
-- `library_required` decorator enforces per-request library authorization on every view
-- Admins can invite other users as members; invited users are prompted to change their temporary password on first login
+- A `library_required` decorator authorizes each library data view
+- Owners can add members by email; new accounts receive a temporary password by email, and existing accounts keep their own
 
 ### Book Management
 - Full CRUD with inline bulk-editing and bulk deletion
-- Search by title or author; filter by category (10 options) and language (English / Urdu)
+- Search by title or author; filter by category (10 options) and language (English / Urdu); the add form also accepts custom values
 - Inventory tracking with automatic low-stock alerts on the dashboard
 - Paginated listings (10 per page)
 
 ### Student Management
-- Student profiles with enrollment ID, name, phone, address, gender, and photo
+- Student records with enrollment ID, name, phone, address and gender
 - Search by name or enrollment number; filter by gender
 - Bulk inline-edit and bulk delete
 
@@ -53,8 +53,8 @@ sneak peek:
 - Configurable return period (default: 15 days)
 - Automatic PKR 500 fine calculation for overdue returns
 - Status toggle — view all issued books or overdue-only
-- Inline date editing; modal-confirmed returns
-- `issue_book` / `return_book` service functions handle stock quantity atomically
+- Inline return-date editing; modal-confirmed returns
+- `issue_book` / `return_book` service functions update stock and the issue record in one transaction
 
 ### CSV & PDF Import / Export
 - **Export CSV** — download complete book catalogue or student list as `.csv`
@@ -66,19 +66,18 @@ sneak peek:
 - **Sample CSV download** — pre-filled template for both books and students
 
 ### Analytics Dashboard
-- Summary cards — total books, issued count, overdue count, total members
+- Summary cards — total books, issued count, overdue count, registered students
 - 6-month issuance and return trend (Chart.js line chart)
 - Books status breakdown (doughnut: available / issued / overdue)
 - Top-issued titles ranked by issue count
-- Activity feed — latest 15 issuance events
-- Low-stock alerts for books at or below threshold
+- Activity feed — latest 5 issuance events
+- Low-stock alerts for books with fewer than 3 copies
 
 ### Authentication & Access Control
 - Google OAuth via `django-allauth` — one-click sign-in
 - Standard username/password registration and login with multi-library picker
-- Force-password-change flow for newly invited members
 - User profile — name, email, phone, date of birth, address, photo (Cloudinary)
-- All dashboard routes protected by `library_required` (auth + library membership check)
+- Dashboard and data routes protected by `library_required` (auth + library ownership or membership)
 
 ---
 
@@ -90,7 +89,7 @@ sneak peek:
 | Database (dev) | SQLite |
 | Database (prod) | PostgreSQL via Neon (serverless) |
 | Authentication | django-allauth 65.3 + Google OAuth2 |
-| Frontend | Django Templates, custom CSS design system (Inter-based), Chart.js, Select2 |
+| Frontend | Django Templates, custom CSS design system (Inter-based), Metronic, Bootstrap 5, Chart.js, Select2 |
 | Filtering | django-filter 23.5 |
 | PDF Export | ReportLab |
 | Media Storage | Cloudinary (`django-cloudinary-storage`) |
@@ -145,15 +144,10 @@ Library-Management-System/
 │   ├── wsgi.py
 │   └── library/                         # Legacy shell — preserves migration history only
 │
-├── static/
-│   ├── vendor/                          # Third-party CSS/JS (Select2, Chart.js, etc.)
-│   ├── metronic/assets/                 # Metronic 9 compiled CSS, JS, vendors
-
-│
-└── templates (inside each app's templates/)
-    ├── library/                         # base.html, dashboard, books, issuance, profile
-    └── student/                         # add/view student, CSV import
+└── static/                              # Custom CSS/JS, images, Metronic assets
 ```
+
+Templates live in `librarymanagement/library/templates/`, under `library/`, `student/` and `socialaccount/`.
 
 ---
 
@@ -179,9 +173,10 @@ venv\Scripts\activate           # Windows
 
 # 3. Install dependencies
 pip install -r requirements.txt
+pip install python-dotenv       # imported by manage.py
 
 # 4. Configure environment variables
-cp .env.example .env            # fill in values
+cp .env.example .env            # set SECRET_KEY and DEBUG=True
 
 # 5. Apply migrations
 python manage.py migrate
@@ -201,6 +196,8 @@ Open `http://127.0.0.1:8000/` in your browser.
 python manage.py test apps
 ```
 
+Run the tests with `DEBUG=True`. With `DEBUG=False`, the HTTPS redirect makes many of them fail.
+
 ---
 
 ## Environment Variables
@@ -210,14 +207,14 @@ Create a `.env` file in the project root (never commit it) (There is a .env.exam
 | Variable | Description |
 |---|---|
 | `SECRET_KEY` | Django secret key |
-| `DEBUG` | `True` for development, `False` in production |
+| `DEBUG` | `True` for local development, `False` (default) in production. `.env.example` ships with `False` |
 | `DATABASE_URL` | PostgreSQL connection string; falls back to SQLite if unset |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (for media storage) |
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret |
-| `EMAIL_HOST_USER` | Gmail address for system emails |
+| `EMAIL_HOST_USER` | Gmail address for system emails; needed to deliver member invitations |
 | `EMAIL_HOST_PASSWORD` | Gmail App Password (not your account password) |
 
 ---
@@ -226,7 +223,7 @@ Create a `.env` file in the project root (never commit it) (There is a .env.exam
 
 1. **Sign in** via Google OAuth or admin credentials
 2. **Create your library** on first login — you get a unique library code
-3. **Invite members** from the Members panel — they receive a temporary password and must change it on first login
+3. **Invite members** from the Members panel — new users receive a temporary password by email
 4. **Add books** — fill in title, author, quantity, category, language (or bulk-import via CSV)
 5. **Register students** — enrollment ID, contact details, photo (or bulk-import via CSV)
 6. **Issue books** — select student + book via searchable dropdowns, set return date
@@ -242,11 +239,11 @@ The project is configured for Vercel out of the box. The build command runs auto
 ```bash
 # build_files.sh
 pip install -r requirements.txt
-python manage.py collectstatic --noinput
 python manage.py migrate
+python manage.py collectstatic --noinput
 ```
 
-Set all environment variables in the Vercel dashboard before deploying. Media files are served via Cloudinary (no Vercel filesystem dependency).
+Set all environment variables in the Vercel dashboard before deploying. Allowed hosts are `.vercel.app` and localhost, so a custom domain must be added in `settings.py`. Media files are served via Cloudinary (no Vercel filesystem dependency).
 
 ---
 
