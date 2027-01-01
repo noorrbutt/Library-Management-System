@@ -1,6 +1,6 @@
 # Library Management System
 
-> A production-ready, multi-tenant Django web application built with a domain-driven app structure, service layer, comprehensive tests, CSV/PDF import-export, and deployed on Vercel with Neon PostgreSQL.
+> A multi-tenant Django web application built with a domain-driven app structure, service layer, 95 tests, CSV/PDF import-export, and deployed on Vercel with Neon PostgreSQL.
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-librarymsystem.vercel.app-black?style=flat-square&logo=vercel)](https://librarymsystem.vercel.app/)
 [![Django](https://img.shields.io/badge/Django-5.2-092E20?style=flat-square&logo=django&logoColor=white)](https://www.djangoproject.com/)
@@ -12,7 +12,7 @@
 
 ## Overview
 
-A full-stack **multi-tenant** library management system where each admin owns an independent library instance — with their own books, students, issuances, and members. Built with a clean `apps/` domain structure, a dedicated service layer for business logic, and real test coverage across every app.
+A full-stack **multi-tenant** library management system where each admin owns an independent library instance — with their own books, students, issuances, and members. Built with a clean `apps/` domain structure, a dedicated service layer for business logic, and tests across the apps.
 
 **[→ View Live Application](https://librarymsystem.vercel.app/)**
 
@@ -34,27 +34,27 @@ sneak peek:
 ### Multi-Tenant Architecture
 - Each admin creates and owns a `Library` instance with a unique auto-generated code
 - All data (books, students, issuances) is fully scoped to the owning library
-- A `library_required` decorator authorizes each library data view
-- Owners can add members by email; new accounts receive a temporary password by email, and existing accounts keep their own
+- `library_required` decorator checks library access on the dashboard, book, student, member and profile views
+- Library owners can add members by email: new users are emailed a temporary password, existing users keep their login
 
 ### Book Management
 - Full CRUD with inline bulk-editing and bulk deletion
-- Search by title or author; filter by category (10 options) and language (English / Urdu); the add form also accepts custom values
-- Inventory tracking with automatic low-stock alerts on the dashboard
+- Search by title or author; filter by category and language (10 preset categories and English / Urdu; custom values can be typed when adding a book)
+- Inventory tracking with a low-stock list (fewer than 3 copies) on the dashboard
 - Paginated listings (10 per page)
 
 ### Student Management
-- Student records with enrollment ID, name, phone, address and gender
+- Student profiles with enrollment ID (unique per library), name, phone, address and gender
 - Search by name or enrollment number; filter by gender
 - Bulk inline-edit and bulk delete
 
 ### Issuance & Returns
 - Select2 searchable dropdowns for student and book selection
-- Configurable return period (default: 15 days)
-- Automatic PKR 500 fine calculation for overdue returns
+- Return date chosen at issue time (default: 15 days ahead)
+- Flat PKR 500 fine shown on overdue books
 - Status toggle — view all issued books or overdue-only
 - Inline return-date editing; modal-confirmed returns
-- `issue_book` / `return_book` service functions update stock and the issue record in one transaction
+- `issue_book` / `return_book` service functions update stock inside a database transaction
 
 ### CSV & PDF Import / Export
 - **Export CSV** — download complete book catalogue or student list as `.csv`
@@ -66,18 +66,18 @@ sneak peek:
 - **Sample CSV download** — pre-filled template for both books and students
 
 ### Analytics Dashboard
-- Summary cards — total books, issued count, overdue count, registered students
+- Summary cards — total books, issued count, overdue count, total students
 - 6-month issuance and return trend (Chart.js line chart)
-- Books status breakdown (doughnut: available / issued / overdue)
-- Top-issued titles ranked by issue count
+- Books status breakdown (doughnut: available titles / issued / overdue)
+- Top 5 most-issued titles
 - Activity feed — latest 5 issuance events
-- Low-stock alerts for books with fewer than 3 copies
+- Low-stock list for books with fewer than 3 copies
 
 ### Authentication & Access Control
 - Google OAuth via `django-allauth` — one-click sign-in
 - Standard username/password registration and login with multi-library picker
-- User profile — name, email, phone, date of birth, address, photo (Cloudinary)
-- Dashboard and data routes protected by `library_required` (auth + library ownership or membership)
+- Admin profile — name, email, phone, date of birth, address, photo (Cloudinary)
+- Dashboard routes protected by `library_required` (auth + library membership check)
 
 ---
 
@@ -89,7 +89,7 @@ sneak peek:
 | Database (dev) | SQLite |
 | Database (prod) | PostgreSQL via Neon (serverless) |
 | Authentication | django-allauth 65.3 + Google OAuth2 |
-| Frontend | Django Templates, custom CSS design system (Inter-based), Metronic, Bootstrap 5, Chart.js, Select2 |
+| Frontend | Django Templates, Metronic 9, Bootstrap 5, jQuery, custom CSS, Chart.js, Select2 |
 | Filtering | django-filter 23.5 |
 | PDF Export | ReportLab |
 | Media Storage | Cloudinary (`django-cloudinary-storage`) |
@@ -144,10 +144,15 @@ Library-Management-System/
 │   ├── wsgi.py
 │   └── library/                         # Legacy shell — preserves migration history only
 │
-└── static/                              # Custom CSS/JS, images, Metronic assets
-```
+├── static/
+│   ├── library/, student/, js/          # Custom CSS and page scripts
+│   ├── metronic/assets/                 # Metronic 9 compiled CSS, JS, vendors
 
-Templates live in `librarymanagement/library/templates/`, under `library/`, `student/` and `socialaccount/`.
+│
+└── templates (inside each app's templates/)
+    ├── library/                         # base.html, dashboard, books, issuance, profile
+    └── student/                         # add/view student, CSV import
+```
 
 ---
 
@@ -173,10 +178,9 @@ venv\Scripts\activate           # Windows
 
 # 3. Install dependencies
 pip install -r requirements.txt
-pip install python-dotenv       # imported by manage.py
 
 # 4. Configure environment variables
-cp .env.example .env            # set SECRET_KEY and DEBUG=True
+cp .env.example .env            # set SECRET_KEY, and DEBUG=True for local use
 
 # 5. Apply migrations
 python manage.py migrate
@@ -190,13 +194,17 @@ python manage.py runserver
 
 Open `http://127.0.0.1:8000/` in your browser.
 
+`.env.example` ships with `DEBUG=False`, which redirects every request to HTTPS
+and does not work with `runserver`. Use `DEBUG=True` locally only.
+
+Select2, Chart.js, Bootstrap and jQuery load from CDNs, so the UI needs an
+internet connection.
+
 ### Running Tests
 
 ```bash
-python manage.py test apps
+python manage.py test apps   # with DEBUG=True; DEBUG=False causes redirect failures
 ```
-
-Run the tests with `DEBUG=True`. With `DEBUG=False`, the HTTPS redirect makes many of them fail.
 
 ---
 
@@ -206,15 +214,15 @@ Create a `.env` file in the project root (never commit it) (There is a .env.exam
 
 | Variable | Description |
 |---|---|
-| `SECRET_KEY` | Django secret key |
-| `DEBUG` | `True` for local development, `False` (default) in production. `.env.example` ships with `False` |
+| `SECRET_KEY` | Django secret key (required) |
+| `DEBUG` | `True` for development, `False` in production |
 | `DATABASE_URL` | PostgreSQL connection string; falls back to SQLite if unset |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `CLOUDINARY_CLOUD_NAME` | Cloudinary cloud name (for media storage) |
 | `CLOUDINARY_API_KEY` | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | Cloudinary API secret |
-| `EMAIL_HOST_USER` | Gmail address for system emails; needed to deliver member invitations |
+| `EMAIL_HOST_USER` | Gmail address for system emails |
 | `EMAIL_HOST_PASSWORD` | Gmail App Password (not your account password) |
 
 ---
@@ -223,7 +231,7 @@ Create a `.env` file in the project root (never commit it) (There is a .env.exam
 
 1. **Sign in** via Google OAuth or admin credentials
 2. **Create your library** on first login — you get a unique library code
-3. **Invite members** from the Members panel — new users receive a temporary password by email
+3. **Add members** (library owner only) — new users receive a temporary password by email
 4. **Add books** — fill in title, author, quantity, category, language (or bulk-import via CSV)
 5. **Register students** — enrollment ID, contact details, photo (or bulk-import via CSV)
 6. **Issue books** — select student + book via searchable dropdowns, set return date
@@ -243,7 +251,7 @@ python manage.py migrate
 python manage.py collectstatic --noinput
 ```
 
-Set all environment variables in the Vercel dashboard before deploying. Allowed hosts are `.vercel.app` and localhost, so a custom domain must be added in `settings.py`. Media files are served via Cloudinary (no Vercel filesystem dependency).
+Set all environment variables in the Vercel dashboard before deploying. Media files are served via Cloudinary (no Vercel filesystem dependency). `ALLOWED_HOSTS` covers `*.vercel.app` and localhost; add your domain in `settings.py` if you use a custom one.
 
 ---
 
